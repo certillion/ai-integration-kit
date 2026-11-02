@@ -4,7 +4,7 @@
 > Não contém informação interna ou confidencial. Propósito: habilitar a integração com a API Certillion.
 
 > Guia conceitual para integração da assinatura digital ICP-Brasil do Certillion.
-> Versão: 0.7.1-beta | Base URL padrão: `https://cloud.certillion.com/css/restful/application`
+> Versão: 0.8-beta | Base URL padrão: `https://cloud.certillion.com/css/restful/application`
 > ⚠️ Quando o PSC for `CERTILLION_SIGNER`, usar obrigatoriamente: `https://cloud-ws.certillion.com/css/restful/application`
 
 > **Como este guia se relaciona com os demais arquivos.**
@@ -95,7 +95,7 @@ O sistema deve exibir um aviso em console e, se aplicável, na interface:
    NÃO use esta chave com usuários reais ou em ambiente produtivo.
 ```
 
-> **Nota sobre o limite de 100 KB:** na chave de teste, 100 KB é um limite **rígido** de tamanho de arquivo — uploads acima disso são rejeitados. Em **produção** não há limite rígido: os 200 KB são uma franquia de transferência por assinatura, e ultrapassá-la gera apenas custo proporcional (ver Regra 7 e Seção 10), não bloqueio.
+> **Nota sobre o limite de 100 KB:** na chave de teste, 100 KB é um limite **rígido** de tamanho de arquivo — uploads acima disso são rejeitados. Em **produção** não há limite rígido: os 200 KB por documento (100 KB de upload + 100 KB de download) são uma franquia de transferência, e ultrapassá-la gera apenas custo proporcional (ver Regra 7 e Seção 10), não bloqueio.
 
 **Se `CERTILLION_ENV === 'production'`:**
 
@@ -320,15 +320,15 @@ Lotes muito grandes aumentam o tempo de resposta do PSC e podem causar timeout H
 
 ### ⚠️ Regra 7 — Tamanho do arquivo e cobrança de transferência
 
-Cada assinatura **já inclui 200 KB de transferência**, somando o upload do documento original e o download do documento assinado. Esse valor faz parte do custo da assinatura — não é cobrado à parte.
+Cada documento assinado **já inclui 200 KB de transferência: 100 KB de upload do documento original e 100 KB de download do documento assinado**. Esse valor faz parte do custo da assinatura — não é cobrado à parte.
 
 Apenas o **excedente acumulado no período (mensal)** é cobrado adicionalmente, segundo a regra: cada 1 MB que ultrapassar a franquia equivale a 1 assinatura adicional na fatura.
 
-É importante saber que o documento **cresce de tamanho** ao longo do processo: a assinatura insere bytes no arquivo — o quanto depende do tamanho do certificado, porém com os certificados atuais o acréscimo costuma ficar em torno de **4 KB a mais por assinatura**. Esse tamanho aumenta a cada nova assinatura adicionada ao mesmo documento. Por isso não existe um tamanho de PDF "seguro" fixo.
+É importante saber que o documento **cresce de tamanho** ao longo do processo: a assinatura insere bytes no arquivo — o quanto depende do tamanho do certificado, porém com os certificados atuais o acréscimo costuma ficar em torno de **4 KB a mais por assinatura**. Esse tamanho aumenta a cada nova assinatura adicionada ao mesmo documento. Por isso, para que o download do assinado também caiba nos 100 KB, **o original deve ter até ~92–95 KB** (folga de 5–8%).
 
 **Esse custo adicional, porém, é baixo.** A cobrança por transferência é proporcional: documentos com o dobro do tamanho médio elevariam o custo total em aproximadamente 10% a mais. O ponto de atenção não é o impacto unitário, e sim evitar que a empresa pague excedente de forma desnecessária ou sem perceber, ao longo do volume mensal.
 
-**Recomendação durante o desenvolvimento:** trabalhe com uma margem de folga e acompanhe os tamanhos reais. Uma boa prática é incluir um caso de teste que dispare um aviso sempre que a soma do arquivo enviado mais o baixado se aproximar ou ultrapassar os 200 KB — assim qualquer crescimento inesperado aparece ainda em desenvolvimento, não na fatura.
+**Recomendação durante o desenvolvimento:** trabalhe com uma margem de folga e acompanhe os tamanhos reais. Uma boa prática é incluir um caso de teste que dispare um aviso sempre que o original passar de ~92 KB ou o assinado se aproximar ou ultrapassar os 100 KB — assim qualquer crescimento inesperado aparece ainda em desenvolvimento, não na fatura.
 
 ### ⚠️ Regra 8 — QR Code e rodapé: responsabilidade do integrador
 
@@ -532,9 +532,9 @@ O padrão escolhido afeta o preço unitário: **PAdES e XAdES custam cerca de 30
 
 ### Fator 3 — Tamanho do arquivo
 
-Cada assinatura **já inclui 200 KB de transferência** (upload do original + download do assinado). Apenas o **excedente acumulado no mês** é cobrado adicionalmente: cada 1 MB acima da franquia equivale a 1 assinatura adicional.
+Cada documento assinado **já inclui 200 KB de transferência** (100 KB de upload do original + 100 KB de download do assinado). Apenas o **excedente acumulado no mês** é cobrado adicionalmente: cada 1 MB acima da franquia equivale a 1 assinatura adicional.
 
-O documento cresce ao ser assinado — cerca de **4 KB por assinatura** com os certificados atuais — e aumenta a cada nova assinatura adicionada ao mesmo documento. Não há, portanto, um tamanho fixo "seguro".
+O documento cresce ao ser assinado — cerca de **4 KB por assinatura** com os certificados atuais — e aumenta a cada nova assinatura adicionada ao mesmo documento. Meta: original com até ~92–95 KB (folga de 5–8%), para que o assinado também caiba nos 100 KB.
 
 O impacto no custo é baixo e proporcional: documentos com o dobro do tamanho médio elevariam o custo total em aproximadamente 10% a mais. O cuidado não é com o impacto unitário, mas com não pagar excedente de forma desnecessária ou sem perceber ao longo do volume mensal.
 

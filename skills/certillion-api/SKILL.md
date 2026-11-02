@@ -3,11 +3,12 @@ name: certillion-api
 description: >
   Implementar e depurar integrações com o módulo CSS (Certillion Signature Server):
   OAuth/PKCE, PSCs, upload, assinatura e validação ICP-Brasil, sessão reutilizável,
-  certificado local e app Assinador. Aplicar a chamadas CSS como client_token,
-  authorize, document e signature. Para processos com signatários e process_id
+  certificado local e app Assinador, assinatura por hash sem enviar o documento
+  (CLI certillion). Aplicar a chamadas CSS como client_token, authorize, document
+  e signature. Para processos com signatários e process_id
   do módulo Flow, usar a skill certillion-flow-api.
 metadata:
-  version: "0.7.1-beta"
+  version: "0.8-beta"
   language: pt-BR
   classification: público
 
@@ -54,6 +55,7 @@ distinto; ao trabalhar numa integração, saber qual consultar evita retrabalho 
 | **`references/certillion-api-reference.md`** | **Guia conceitual**: fluxos, o porquê das decisões, lógica de custo, diagnóstico | Para entender *como* e *por que* algo funciona (fluxo OAuth, sessão, custo) |
 | **`references/certillion-openapi.yaml`** | **Schema canônico** (OpenAPI 3.0): a mecânica exata de cada endpoint | Para o detalhe preciso de um endpoint — parâmetros, tipos, enums, body, erros |
 | **`references/certillion-examples-{linguagem}.md`** | **Exemplos de código** do fluxo essencial, por linguagem (Node.js, Python, PHP, Java, Ruby) | Ao escrever o código da integração na linguagem-alvo |
+| **`references/certillion-hashsign-cli.md`** | **CLI `certillion`**: instalação, comandos, estado e serviço local da assinatura por hash | Quando o documento não deve ser enviado ao Certillion (R18) |
 | **[README do kit](https://github.com/certillion/ai-integration-kit#readme)** | **Como configurar** o kit nos principais harnesses (Claude Code, Codex, Cursor, Windsurf, Copilot, Antigravity) | Ao instalar o kit no ambiente de desenvolvimento |
 
 **Regra de precedência:** para qualquer detalhe sobre a mecânica de um endpoint (nome de campo,
@@ -176,11 +178,11 @@ chamadas individuais. A diferença de performance é baixa.
 
 ### R9 — Tamanho do arquivo e cobrança de transferência
 
-Cada assinatura **já inclui 200 KB de transferência** (upload do original + download do assinado). Apenas o **excedente acumulado no mês** é cobrado adicionalmente: cada 1 MB acima da franquia = 1 assinatura adicional.
+Cada documento assinado **já inclui 200 KB de transferência: 100 KB de upload do original e 100 KB de download do assinado**. Apenas o **excedente acumulado no mês** é cobrado adicionalmente: cada 1 MB acima da franquia = 1 assinatura adicional.
 
-O documento cresce ao ser assinado — cerca de **4 KB por assinatura** com os certificados atuais — e aumenta a cada nova assinatura adicionada ao mesmo documento. Não há tamanho fixo "seguro".
+O documento cresce ao ser assinado — cerca de **4 KB por assinatura** com os certificados atuais — e aumenta a cada nova assinatura adicionada ao mesmo documento. Por isso, para que o download também caiba nos 100 KB, **o original deve ter até ~92–95 KB** (folga de 5–8%).
 
-O impacto é baixo e proporcional (documentos com o dobro do tamanho médio elevam o custo em ~10% a mais), mas o sistema deve evitar pagar excedente desnecessária ou desavisadamente ao longo do volume mensal. Trabalhar com margem de folga e monitorar os tamanhos reais durante o desenvolvimento. Boa prática: incluir um caso de teste que dispare aviso quando a soma do arquivo enviado + baixado se aproximar dos 200 KB. Comprimir imagens e logos antes da geração do PDF.
+O impacto é baixo e proporcional (documentos com o dobro do tamanho médio elevam o custo em ~10% a mais), mas o sistema deve evitar pagar excedente desnecessária ou desavisadamente ao longo do volume mensal. Monitorar os tamanhos reais durante o desenvolvimento. Boa prática: incluir um caso de teste que dispare aviso quando o original passar de ~92 KB ou o assinado se aproximar de 100 KB. Comprimir imagens e logos antes da geração do PDF.
 
 ### R10 — QR Code e rodapé são responsabilidade do integrador
 
@@ -205,6 +207,9 @@ por serem mais pesados de processar. Escolher o padrão pela necessidade real do
 - **XMLDSig** padrão da nota fiscal eletrônica brasileira.
 - **CADES** apenas para os casos em que esse padrão é o tecnicamente adequado (envelope separado
   para arquivos não-PDF/XML). A seleção do padrão deve seguir o tipo de documento.
+- **PDF assinado por hash com o CLI `certillion` (R18):** a chamada usa `signature_standard:
+  CADES` com `detached: true`, e o CLI incorpora a assinatura ao PDF. Não pedir `PADES` com
+  hash: esse modo não é aceito.
 
 Os três fatores de custo são: quantidade de assinaturas (R2/R3 evitam inflar), padrão de
 assinatura (esta regra) e tamanho do arquivo (R9). Chamadas desnecessárias não são um fator
@@ -352,6 +357,50 @@ o sistema não sabe se aquele retorno é do pedido que ele mesmo iniciou.
 Os exemplos por linguagem trazem `new_state`/`newState` e `check_callback_state`/
 `checkCallbackState` junto da URL de autorização.
 
+### R18 — Assinatura por hash: o documento não sai do ambiente do integrador
+
+Quando o documento não deve ser enviado ao Certillion (por exemplo, por sigilo),
+assinar só o hash com o **CLI `certillion`** (instalação, comandos e
+serviço local em [`certillion-hashsign-cli.md`](references/certillion-hashsign-cli.md)).
+**Não reimplementar** o cálculo do hash do PDF nem a inserção da assinatura: no PDF, o
+hash assinado não é o do arquivo, e sim o do `/ByteRange` de uma atualização
+incremental que o CLI monta e precisa reproduzir byte a byte no final.
+
+Fluxo, com cada etapa separada e retomável (equivalente à R2, sem upload nem download):
+
+1. **Antes do hash:** QR Code, rodapé e qualquer alteração do PDF (R10). Depois do
+   `prepare`, o arquivo não pode mudar.
+2. **Assinatura visível:** obter o nome do titular com `/oauth/certificate-discovery`
+   (token do signatário) e passar as linhas em `--text`. Os marcadores do servidor
+   (`$CERT_CN_WO_CPF$`, `$SIGN_DATE$`) não existem neste modo.
+3. **`certillion hashsign prepare`** (`--format pades` para PDF, `cades` para outros
+   arquivos): devolve `hash_entry` (hash, algoritmo e `metadata` do documento) e grava o
+   **estado**. Persistir o estado junto com a intenção de assinatura; ele é opaco e
+   indispensável para concluir.
+4. **`POST /oauth/signature`** com o token do signatário: `signature_standard: CADES`,
+   `detached: true` e cada item de `hashes[]` igual ao `hash_entry`, acrescentando só
+   `id` e `alias`. **Enviar `metadata` sem alteração:** ela declara padrão, tipo, páginas
+   e tamanho do documento, que no PDF também ficam gravados dentro da assinatura; a
+   licença de uso (EULA) exige o envio fiel.
+   Verificar o status de cada entrada (R4) e persistir `transaction` e `raw_signature`.
+   Em lote, um `prepare` e um estado por arquivo, correlacionados pelo `id` (R3, R8).
+5. **`certillion hashsign finish`** com o mesmo arquivo, o estado e o `raw_signature`.
+   Se falhar, repetir só o `finish` com a assinatura já recebida; nunca pedir nova
+   assinatura para isso (custo).
+
+Tratar os códigos de saída do CLI como erros distintos e preservar a mensagem (R13):
+`signature_mismatch` indica assinatura, estado ou arquivo trocados. No modo servidor
+(`certillion serve`), escutar só em loopback (`--localhost-only`) e restringir as
+pastas com `--root`. Uso sujeito à licença (EULA) distribuída com o binário.
+
+### R19 — Não informar preços
+
+Não informar nem estimar valores em dinheiro: preço por assinatura, planos, faixas de volume,
+descontos, franquias em reais ou fatura prevista. Nem repetir valores encontrados em páginas,
+materiais antigos ou conversas. Os fatores de custo destas regras (R2, R9, R12) servem para
+orientar a implementação, não para cotação. Para preços e condições comerciais, encaminhar o
+integrador à equipe comercial da Certillion.
+
 ---
 
 ## Exemplos de código e referência de endpoints
@@ -403,7 +452,7 @@ Antes de gerar qualquer código de integração, confirmar internamente:
 - [ ] Há tratamento de falha por passo (R2)
 - [ ] O status da assinatura (`code === 140`) é verificado (R4)
 - [ ] Há tratamento de expiração de token (R5)
-- [ ] O tamanho do PDF é monitorado, com folga em relação aos 200 KB de transferência por assinatura (R9)
+- [ ] O tamanho do PDF é monitorado: original até ~92–95 KB, para que upload e download caibam nos 100 KB de cada um (R9)
 - [ ] O padrão de assinatura foi escolhido pela necessidade do documento, ciente de que PAdES/XAdES custam ~30% mais que CAdES (R12)
 - [ ] QR Code e rodapé são adicionados antes do upload (R10)
 - [ ] Credenciais estão em variáveis de ambiente (R11)
@@ -413,3 +462,5 @@ Antes de gerar qualquer código de integração, confirmar internamente:
 - [ ] Se usa certificado local: `CERTILLION_SIGNER` + `cloud-ws` e o usuário é orientado a instalar o Assinador Certillion (R16)
 - [ ] Se usa A1 no app em dispositivo móvel: iniciar `/signature` e acionar `css://signer.certillion.com/mobile_signature` no dispositivo em paralelo, sem esperar a resposta (R16)
 - [ ] O `/authorize` envia um `state` aleatório guardado na sessão, validado no retorno antes do `/token` (R17)
+- [ ] Nenhum preço, plano ou estimativa de fatura em reais foi informado; questões comerciais foram encaminhadas à equipe comercial da Certillion (R19)
+- [ ] Se o documento não deve sair do ambiente: CLI `certillion` (`prepare` → `/oauth/signature` CADES detached com o `hash_entry` inalterado em `hashes[]` → `finish`), estado persistido e nenhum cálculo de hash de PDF reimplementado (R18)

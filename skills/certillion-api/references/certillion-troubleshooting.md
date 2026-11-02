@@ -6,7 +6,7 @@
 > time Certillion.
 
 > Guia de diagnóstico para integração da assinatura digital ICP-Brasil do Certillion.
-> Versão: 0.7.1-beta | Base URL padrão: `https://cloud.certillion.com/css/restful/application`
+> Versão: 0.8-beta | Base URL padrão: `https://cloud.certillion.com/css/restful/application`
 > ⚠️ Quando o PSC for `CERTILLION_SIGNER`, usar obrigatoriamente: `https://cloud-ws.certillion.com/css/restful/application`
 
 > **Como este guia se relaciona com os demais arquivos.**
@@ -192,7 +192,8 @@ As causas mais prováveis mudam conforme o ambiente. Confirme `CERTILLION_ENV` a
 - **Validade de 90 dias:** falhas de autenticação que surgem "de repente" após semanas funcionando
   costumam ser a chave expirada. Prorrogável mediante solicitação ao suporte.
 - **Limite rígido de 100 KB:** upload acima é **rejeitado**. Não confundir com a franquia de
-  transferência de 200 KB de produção (esta não bloqueia, apenas gera custo proporcional).
+  transferência de produção (100 KB de upload + 100 KB de download por documento; esta não
+  bloqueia, apenas gera custo proporcional).
 - **200 assinaturas/mês:** ao atingir o teto, novas assinaturas falham — checar o volume do mês.
 - **Certificado de teste é real:** não há sandbox; a assinatura de teste é ICP-Brasil com validade
   legal. O certificado/CPF precisa estar de fato associado à conta e ao PSC.
@@ -385,4 +386,4 @@ function renderCertillionError(raw, httpStatus, container) {
 *Guia de troubleshooting baseado na documentação oficial Certillion, tutoriais, e-mail de
 integração e na experiência da equipe e-Sec. Lista canônica de códigos e mecânica de endpoints:
 `certillion-openapi.yaml`; resumo conceitual de erros: `certillion-api-reference.md` (Seção 9);
-regra de tratamento de erro: [`SKILL.md`](../SKILL.md) (Regra 13). Documento público — versão 0.7.1-beta.*
+regra de tratamento de erro: [`SKILL.md`](../SKILL.md) (Regra 13). Documento público — versão 0.8-beta.*

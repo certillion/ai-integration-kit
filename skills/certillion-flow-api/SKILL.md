@@ -6,7 +6,7 @@ description: >
   download ZIP. Aplicar a signature-request, process_id e rotas /flow/restful.
   Para OAuth/PKCE, PSCs e transações do módulo CSS, usar certillion-api.
 metadata:
-  version: "0.7.1-beta"
+  version: "0.8-beta"
   language: pt-BR
   classification: público
 ---
@@ -132,3 +132,5 @@ Conta solicitante, signatário, assinatura digital e assinatura eletrônica têm
 distintos. Não prometer que todo processo eletrônico usa certificado ICP-Brasil ou
 que o ZIP inclui um original separado. Preços, quotas, retenção, cancelamento,
 logout e política de idempotência dependem de contrato próprio; não herdar do CSS.
+Não informar nem estimar preços, planos ou faturas: encaminhar à equipe comercial da
+Certillion.

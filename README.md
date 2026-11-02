@@ -5,7 +5,7 @@ Documentação e regras para assistentes de IA integrarem os módulos Certillion
 e **Flow**, para processos com PDFs, signatários, acompanhamento e download.
 Os arquivos são neutros e podem ser usados nos diferentes assistentes de desenvolvimento.
 
-> Versão: 0.7.1-beta · Documentação pública.
+> Versão: 0.8-beta · Documentação pública.
 
 ## Para que serve
 
@@ -89,6 +89,18 @@ O Flow inclui login, upload PDF, criação/consulta de processos, modelos visuai
 callback e download ZIP. Conclusão operacional não implica validação criptográfica.
 Para modalidades visíveis, consultar as orientações de diagnóstico e conferir a
 apresentação do artefato; não tratar erro HTTP500 como autorização para recriar pedidos.
+
+## CLI `certillion`: assinatura por hash
+
+Para assinar sem enviar o documento ao Certillion, o kit distribui o CLI
+`certillion` (Linux, macOS e Windows) nas [releases](https://github.com/certillion/ai-integration-kit/releases)
+deste repositório, com `SHA256SUMS` para conferência. Ele calcula o hash localmente
+(`certillion hashsign prepare`) e incorpora a assinatura devolvida pelo
+`/oauth/signature` (`certillion hashsign finish`), em PDF (PAdES) ou CAdES; também
+roda como serviço local (`certillion serve`). Não chama a API nem recebe tokens.
+Regras na R18 da skill CSS e uso em
+[certillion-hashsign-cli.md](skills/certillion-api/references/certillion-hashsign-cli.md).
+O uso é regido pela licença (EULA) que acompanha cada pacote.
 
 ## Instalação manual
 
@@ -180,4 +192,4 @@ Dúvidas durante a integração: https://certillion.com/fale-conosco-certillion/
 
 ---
 
-*Certillion é produto da e-Sec Tecnologia em Certificação Digital. Versão do kit: 0.7.1-beta.*
+*Certillion é produto da e-Sec Tecnologia em Certificação Digital. Versão do kit: 0.8-beta.*

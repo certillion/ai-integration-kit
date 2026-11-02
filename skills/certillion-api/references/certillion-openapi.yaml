@@ -2,7 +2,7 @@ openapi: "3.0.3"
 
 info:
   title: Certillion CSS — API de assinatura
-  version: "0.7.1-beta"
+  version: "0.8-beta"
   description: >
     Documento público — distribuível a clientes e parceiros integradores. Não contém
     informação interna ou confidencial. Propósito: habilitar a integração com a API Certillion.
@@ -18,7 +18,8 @@ info:
     **Custo:** determinado por 3 fatores — (1) número de chamadas bem-sucedidas
     a /signature; (2) padrão de assinatura (PAdES e XAdES custam ~30% mais que
     CAdES, por serem mais pesados de processar); e (3) excedente de transferência
-    além dos 200 KB já inclusos por assinatura (upload + download), cobrado a
+    além dos 200 KB já inclusos por documento (100 KB de upload + 100 KB de
+    download; original com até ~92–95 KB), cobrado a
     1 assinatura por 1 MB excedente no mês. Atenção: chamadas desnecessárias por
     tratamento incorreto de erros (repetir passos já concluídos) não são um quarto
     fator, mas inflam os fatores 1 e 3. Ver seção de schemas para alertas inline.
@@ -561,6 +562,10 @@ components:
             Para PAdES/XAdES: document_hash retornado pelo POST /document (upload).
             Para CAdES detached: hash SHA-256 do arquivo em Base64, calculado localmente
             (não requer upload).
+            Para PDF assinado por hash: o hash devolvido por `certillion hashsign prepare`
+            (CLI), com signature_standard CADES e detached=true (skill, R18).
+            Nesse caso, enviar o item `hash_entry` do CLI inteiro, incluindo `metadata`
+            (objeto opcional que declara padrão, tipo, páginas e tamanho do documento).
           example: "LaMjHB1oJjHlMtAcC9d4Fg=="
         hash_algorithm:
           type: string
@@ -829,6 +834,8 @@ components:
             Para PAdES: parte da estrutura interna — o documento completo é obtido
             via GET /document/{transaction_id}.
             Para CAdES detached: esta é a assinatura pronta para uso.
+            Na assinatura por hash com o CLI certillion: entrada do
+            `certillion hashsign finish`.
         document_name:
           type: string
           description: Nome do documento assinado.
@@ -1532,9 +1539,10 @@ paths:
         Envia o documento para o servidor Certillion. Obrigatório para PAdES e XAdES.
         Para CAdES detached, o upload pode ser omitido.
 
-        CUSTO: cada assinatura já inclui 200 KB de transferência (upload do original
-        + download do assinado). O documento cresce ao ser assinado (~4 KB por
-        assinatura com os certificados atuais) e a cada nova assinatura adicionada.
+        CUSTO: cada documento assinado já inclui 200 KB de transferência (100 KB de
+        upload do original + 100 KB de download do assinado). O documento cresce ao
+        ser assinado (~4 KB por assinatura com os certificados atuais) e a cada nova
+        assinatura adicionada: manter o original com até ~92–95 KB.
         Apenas o excedente acumulado no mês é cobrado: 1 MB além da franquia =
         1 assinatura adicional. O impacto é baixo e proporcional; ainda assim,
         monitorar os tamanhos para não pagar excedente sem perceber.
@@ -1704,6 +1712,7 @@ paths:
                     - id: "1"
                       alias: "imagem"
                       hash: "+K1kKTeglPaAd9pNaqygJisoI1gq8YRZEDcfuyqLH/w="
+                      hash_algorithm: "2.16.840.1.101.3.4.2.1"
       responses:
         "200":
           description: >
