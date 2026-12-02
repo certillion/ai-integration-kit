@@ -97,7 +97,8 @@ Para assinar sem enviar o documento ao Certillion, o kit distribui o CLI
 deste repositório, com `SHA256SUMS` para conferência. Ele calcula o hash localmente
 (`certillion hashsign prepare`) e incorpora a assinatura devolvida pelo
 `/oauth/signature` (`certillion hashsign finish`), em PDF (PAdES) ou CAdES; também
-roda como serviço local (`certillion serve`). Não chama a API nem recebe tokens.
+roda como serviço HTTP (`certillion serve`), com o documento enviado no pedido ou
+indicado por caminho. Não chama a API nem recebe tokens.
 Regras na R18 da skill CSS e uso em
 [certillion-hashsign-cli.md](skills/certillion-api/references/certillion-hashsign-cli.md).
 O uso é regido pela licença (EULA) que acompanha cada pacote.
@@ -192,4 +193,4 @@ Dúvidas durante a integração: https://certillion.com/fale-conosco-certillion/
 
 ---
 
-*Certillion é produto da e-Sec Tecnologia em Certificação Digital. Versão do kit: 0.8-beta.*
+*Certillion é produto da E-SEC Segurança Digital (E-SEC Tecnologia em Segurança de Dados Ltda.). Versão do kit: 0.8-beta.*

@@ -31,7 +31,7 @@ biblioteca como Jackson ou Gson; aqui o parsing é representado de forma simplif
 
 ```java
 public class CertillionConfig {
-    // CERTILLION_ENV — alterar para "production" antes de ir para produção
+    // CERTILLION_ENV — alterar para "production" depois que a Certillion converter a chave (só desliga o aviso)
     public static final String CERTILLION_ENV = "test";
     // public static final String CERTILLION_ENV = "production";
 
@@ -44,7 +44,7 @@ public class CertillionConfig {
         if ("test".equals(CERTILLION_ENV)) {
             System.err.println(
                 "⚠️  Certillion: chave de TESTE ativa. Restrições: validade 90 dias, " +
-                "arquivo até 100 KB, 200 assinaturas/mês. Trocar para produção antes do go-live."
+                "arquivo até 100 KB, 200 assinaturas/mês. Em produção, a Certillion converte esta mesma chave após o contrato."
             );
         }
     }
@@ -216,15 +216,14 @@ String uploadDocument(HttpClient http, Path pdfPath, String token) throws Except
 ```java
 String requestSignature(HttpClient http, String documentHash, String signingToken)
         throws Exception {
-    String body = """
-        {
-          "signature_standard": "PADES",
-          "signature_policy": "AD_RB",
-          "pki_name": "ICP_BR",
-          "detached": false,
-          "hashes": [{ "id": "1", "alias": "documento", "hash": "%s" }]
-        }
-        """.formatted(documentHash);
+    // Java 11: sem text block; document_hash é Base64 e não precisa de escape em JSON
+    String body = String.format("{"
+        + "\"signature_standard\": \"PADES\","
+        + "\"signature_policy\": \"AD_RB\","
+        + "\"pki_name\": \"ICP_BR\","
+        + "\"detached\": false,"
+        + "\"hashes\": [{\"id\": \"1\", \"alias\": \"documento\", \"hash\": \"%s\"}]"
+        + "}", documentHash);
 
     HttpRequest req = HttpRequest.newBuilder()
         .uri(URI.create(BASE_URL + "/oauth/signature"))

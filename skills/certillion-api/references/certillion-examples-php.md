@@ -30,7 +30,7 @@ Os exemplos usam a extensão cURL (padrão no PHP).
 
 ```php
 <?php
-// CERTILLION_ENV — alterar para 'production' antes de ir para produção
+// CERTILLION_ENV — alterar para 'production' depois que a Certillion converter a chave (só desliga o aviso)
 const CERTILLION_ENV = 'test';
 // const CERTILLION_ENV = 'production';
 
@@ -42,7 +42,7 @@ function avisarAmbienteTeste(): void {
     if (CERTILLION_ENV === 'test') {
         error_log(
             '⚠️  Certillion: chave de TESTE ativa. Restrições: validade 90 dias, '
-            . 'arquivo até 100 KB, 200 assinaturas/mês. Trocar para produção antes do go-live.'
+            . 'arquivo até 100 KB, 200 assinaturas/mês. Em produção, a Certillion converte esta mesma chave após o contrato.'
         );
     }
 }

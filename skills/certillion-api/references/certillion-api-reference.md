@@ -58,7 +58,7 @@ Certillion API  ←──→  PSC (VIDAAS, SafeID, RemoteID, NeoID, etc.)
 
 ## 2. Guardrail de Ambiente
 
-> ⚠️ Este guardrail deve ser implementado no sistema integrador. Ele notifica o sistema que está sendo usada uma chave de teste que deve ser substituída antes de iniciar a produção.
+> ⚠️ Este guardrail deve ser implementado no sistema integrador. Ele avisa que a chave ainda é de teste e não deve ser usada em produção antes de a Certillion convertê-la em chave de produção.
 
 ### Configuração (definir no início do sistema)
 
@@ -66,7 +66,7 @@ Certillion API  ←──→  PSC (VIDAAS, SafeID, RemoteID, NeoID, etc.)
 // ===========================================================
 // CONFIGURAÇÃO DE AMBIENTE — CERTILLION
 // ===========================================================
-// Altere para 'production' antes de ir para produção.
+// Altere para 'production' depois que a Certillion converter a chave em produção.
 // Se este valor for 'test', o sistema exibirá avisos ativos.
 const CERTILLION_ENV = 'test';
 // const CERTILLION_ENV = 'production'; // descomente para produção
@@ -87,12 +87,12 @@ O sistema deve exibir um aviso em console e, se aplicável, na interface:
    - Tamanho máximo de arquivo: até 100 KB por documento
    - Limite de volume: até 200 assinaturas por mês
 
-   Ação necessária antes de ir para produção:
-   - Solicite a virada para chave de produção ao suporte Certillion
-   - Substitua as credenciais (CLIENT_ID / CLIENT_SECRET) no ambiente
-   - Altere CERTILLION_ENV para 'production'
+   Para ir para produção:
+   - Assine o contrato: a Certillion converte esta mesma chave em chave de produção
+     (CLIENT_ID / CLIENT_SECRET, servidor e código continuam os mesmos)
+   - Depois da conversão, altere CERTILLION_ENV para 'production' para desligar este aviso
 
-   NÃO use esta chave com usuários reais ou em ambiente produtivo.
+   Até a conversão, NÃO use esta chave com usuários reais ou em ambiente produtivo.
 ```
 
 > **Nota sobre o limite de 100 KB:** na chave de teste, 100 KB é um limite **rígido** de tamanho de arquivo — uploads acima disso são rejeitados. Em **produção** não há limite rígido: os 200 KB por documento (100 KB de upload + 100 KB de download) são uma franquia de transferência, e ultrapassá-la gera apenas custo proporcional (ver Regra 7 e Seção 10), não bloqueio.
@@ -109,18 +109,18 @@ O sistema deve exibir um aviso em console e, se aplicável, na interface:
 - Se o sistema já possui o guardrail e o desenvolvedor solicitar **ativar produção** → alterar o valor para `'production'` e remover (ou comentar) o bloco de exibição de aviso
 - Se o sistema já possui o guardrail em produção e o desenvolvedor solicitar **voltar para teste** → alterar para `'test'` e restaurar o bloco de aviso
 
-### Chave de teste vs. chave de produção
+### Ambiente de testes (sandbox) e produção
 
-Não existe ambiente *sandbox*: **todas as assinaturas, inclusive as de teste, são assinaturas ICP-Brasil reais com validade legal.** A diferença está nos limites da credencial:
+O ambiente de testes, também chamado de *sandbox*, é a própria produção usada com uma **chave de teste**: mesmo servidor, mesma API e mesmo código, com as restrições da chave (validade de 90 dias, até 200 assinaturas por mês e documentos de até 100 KB). Por isso, **as assinaturas feitas no sandbox são assinaturas ICP-Brasil reais, com validade legal.**
 
-| Aspecto | Chave de teste | Chave de produção |
+| Aspecto | Chave de teste (sandbox) | Chave de produção |
 |---------|----------------|-------------------|
 | Validade | 90 dias da emissão (prorrogável mediante solicitação) | Indefinida |
 | Volume | até 200 assinaturas/mês | sem limite (segue o escalonamento por volume) |
 | Tamanho de arquivo | limite rígido de 100 KB (upload acima é rejeitado) | sem limite rígido (excedente de transferência é cobrado proporcionalmente) |
 | Custo | gratuito no período de integração | sem custo mínimo mensal — consumo zero, fatura zero |
 
-A chave de produção é liberada após aprovação contratual. A migração de teste para produção é só uma troca de credenciais (`CLIENT_ID` / `CLIENT_SECRET`) e a mudança da flag de ambiente.
+**Passagem para produção:** depois da assinatura do contrato, a Certillion converte a mesma chave de teste em chave de produção. `CLIENT_ID` / `CLIENT_SECRET`, servidor e código da integração não mudam. Uma chave nova só é emitida se o cliente pedir. Nesse caso, basta trocar `CLIENT_ID` / `CLIENT_SECRET` na configuração (variáveis de ambiente, R11), sem mudar o código. A constante `CERTILLION_ENV` (seção 2) só controla o aviso local e passa a `'production'` depois da conversão.
 
 ### Certificados e PSCs aceitos
 
@@ -389,7 +389,9 @@ Visão de orientação rápida. Para qualquer detalhe de campo, abrir o YAML.
 |--------|----------------|------------------------------|-----------|
 | `PADES` | PDF | Sim | Prescrições, documentos médicos, contratos |
 | `PADES_ICP_BR` | PDF | Sim | Igual ao PAdES com conformidade específica ICP-Brasil |
+| `PADES_HASH` | PDF | Sim (incorporada pelo CLI `certillion`) | PAdES sem enviar o PDF; políticas `AD_RB` e `AD_RT` (skill, R18) |
 | `CADES` | Qualquer | Não (envelope separado) | Arquivos genéricos; permite omitir upload |
+| `CADES_HASH` | Qualquer | Não (envelope separado, montado pelo CLI `certillion`) | CAdES sem enviar o arquivo, preparado pelo CLI (skill, R18) |
 | `XADES` | XML | Sim | Documentos XML (NF-e, etc.) |
 | `XMLDSIG_ENVELOPED` | XML | Sim (enveloped) | XML com assinatura interna |
 | `XMLDSIG_ENVELOPING` | XML | Sim (enveloping) | XML com assinatura externa envolvendo o conteúdo |
@@ -410,6 +412,38 @@ sha256sum arquivo.jpg | awk '{ print $1 }' | xxd -r -p | base64
 // Node.js
 const hash = crypto.createHash('sha256').update(fileBuffer).digest('base64');
 ```
+
+No `CADES`, `hash_algorithm` é o OID (SHA-256 = `2.16.840.1.101.3.4.2.1`). O apelido
+`SHA_256` só é aceito nos itens gerados pelo CLI (`PADES_HASH` e `CADES_HASH`).
+
+Com o CLI `certillion` ([`certillion-hashsign-cli.md`](certillion-hashsign-cli.md),
+skill R18), a chamada usa `signature_standard: CADES_HASH` e o `hash` é o valor opaco
+devolvido pelo `certillion hashsign prepare`, enviado sem alteração; o
+`certillion hashsign finish` grava o `.p7s`.
+
+### PDF sem upload (`PADES_HASH`)
+
+Para PAdES sem enviar o PDF, usar o CLI `certillion`
+([`certillion-hashsign-cli.md`](certillion-hashsign-cli.md), skill R18). O
+`certillion hashsign prepare` devolve os campos da chamada; o sistema integrado
+acrescenta `pki_name` e envia os itens de `hashes[]` sem alteração:
+
+```json
+POST /oauth/signature
+{
+  "signature_standard": "PADES_HASH",
+  "signature_policy": "AD_RB",
+  "pki_name": "ICP_BR",
+  "hashes": [{"id": "1", "hash": "AnYmovm0WGZ9...", "hash_algorithm": "SHA_256"}]
+}
+```
+
+- O `hash` é um valor opaco produzido pelo CLI, não o SHA-256 do arquivo. Não
+  calcular nem alterar esse valor.
+- Políticas: `AD_RB` ou `AD_RT` (com carimbo do tempo). `AD_RC` e `AD_RA` exigem o
+  `PADES` com envio do documento.
+- A resposta é a mesma do CAdES detached (`signatures[].raw_signature`), e o
+  `certillion hashsign finish` incorpora a assinatura ao PDF.
 
 ---
 
@@ -565,4 +599,4 @@ Vantagens: sem transmissão do conteúdo do documento; assinatura mais rápida; 
 
 ---
 
-*Guia conceitual baseado na documentação oficial Certillion, tutoriais, e-mail de integração e vídeo tutorial técnico da e-Sec. Mecânica de endpoints: ver `certillion-openapi.yaml`.*
+*Guia conceitual baseado na documentação oficial Certillion, tutoriais, e-mail de integração e vídeo tutorial técnico da E-SEC. Mecânica de endpoints: ver `certillion-openapi.yaml`.*

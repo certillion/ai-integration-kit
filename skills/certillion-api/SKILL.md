@@ -91,7 +91,7 @@ regras desta skill, usando os tipos do YAML em vez de inferir estruturas.
 Todo sistema novo deve incluir a configuração de ambiente no início:
 
 ```javascript
-// CERTILLION_ENV — alterar para 'production' antes de ir para produção
+// CERTILLION_ENV — alterar para 'production' depois que a Certillion converter a chave (só desliga o aviso)
 const CERTILLION_ENV = 'test';
 // const CERTILLION_ENV = 'production';
 ```
@@ -104,10 +104,17 @@ Se `CERTILLION_ENV === 'test'`, exibir aviso em console ao inicializar:
    - Validade: 90 dias a partir da emissão (prorrogável mediante solicitação)
    - Tamanho máximo de arquivo: até 100 KB por documento (limite rígido nesta chave)
    - Volume: até 200 assinaturas por mês
-   Trocar para 'production' e solicitar nova chave antes de produção.
+   Produção: a Certillion converte esta mesma chave após o contrato; depois, trocar para 'production'.
 ```
 
 Se `CERTILLION_ENV === 'production'`, omitir o aviso completamente.
+
+O ambiente de testes (*sandbox*) é a própria produção usada com a chave de teste, com as
+restrições acima; as assinaturas são ICP-Brasil reais. Para produção, a Certillion converte a
+mesma chave após a assinatura do contrato: `CLIENT_ID`/`CLIENT_SECRET`, servidor e código da
+integração não mudam. Uma chave nova só existe se o cliente pedir; aí basta trocar
+`CLIENT_ID`/`CLIENT_SECRET` nas variáveis de ambiente (R11). Não instruir a troca de credenciais
+nem a solicitação de nova chave como passo obrigatório. A constante só controla o aviso.
 
 Se o código já possui o guardrail e o desenvolvedor pede para ativar produção:
 → trocar o valor para `'production'` e remover o bloco de aviso.
@@ -184,6 +191,8 @@ O documento cresce ao ser assinado — cerca de **4 KB por assinatura** com os c
 
 O impacto é baixo e proporcional (documentos com o dobro do tamanho médio elevam o custo em ~10% a mais), mas o sistema deve evitar pagar excedente desnecessária ou desavisadamente ao longo do volume mensal. Monitorar os tamanhos reais durante o desenvolvimento. Boa prática: incluir um caso de teste que dispare aviso quando o original passar de ~92 KB ou o assinado se aproximar de 100 KB. Comprimir imagens e logos antes da geração do PDF.
 
+**Assinatura por hash (R18):** o documento não trafega, mas seu tamanho continua sendo considerado da mesma forma. O espaço que o CLI reserva para a assinatura (`--reserve`) não entra nessa conta, embora o PDF assinado cresça cerca de 13 KB (AD-RB) ou 33 KB (AD-RT) a cada assinatura por causa dele. Manter a reserva padrão.
+
 ### R10 — QR Code e rodapé são responsabilidade do integrador
 
 O PDF deve chegar ao Certillion já com:
@@ -207,9 +216,10 @@ por serem mais pesados de processar. Escolher o padrão pela necessidade real do
 - **XMLDSig** padrão da nota fiscal eletrônica brasileira.
 - **CADES** apenas para os casos em que esse padrão é o tecnicamente adequado (envelope separado
   para arquivos não-PDF/XML). A seleção do padrão deve seguir o tipo de documento.
-- **PDF assinado por hash com o CLI `certillion` (R18):** a chamada usa `signature_standard:
-  CADES` com `detached: true`, e o CLI incorpora a assinatura ao PDF. Não pedir `PADES` com
-  hash: esse modo não é aceito.
+- **Assinatura por hash com o CLI `certillion` (R18):** a chamada usa `signature_standard:
+  PADES_HASH` (PDF) ou `CADES_HASH` (outros arquivos) com o valor opaco devolvido pelo
+  CLI, que depois incorpora a assinatura. Não pedir `PADES` com hash nem `CADES` com um
+  hash calculado do PDF.
 
 Os três fatores de custo são: quantidade de assinaturas (R2/R3 evitam inflar), padrão de
 assinatura (esta regra) e tamanho do arquivo (R9). Chamadas desnecessárias não são um fator
@@ -253,7 +263,7 @@ autorrastreável, e reduz drasticamente o atrito de suporte. A lista completa de
 
 ### R14 — Credenciais: `client_id`/`client_secret` (e-mail) usados como `manager_id`/`manager_secret` (parâmetros da API)
 
-As credenciais que a e-Sec envia por e-mail são **`client_id` e `client_secret`**. A
+As credenciais que a E-SEC envia por e-mail são **`client_id` e `client_secret`**. A
 **documentação oficial da API** usa, em `/oauth/authorize` e `/oauth/token`, os nomes de parâmetro
 **`manager_id` e `manager_secret`** — com os mesmos valores:
 
@@ -373,25 +383,29 @@ Fluxo, com cada etapa separada e retomável (equivalente à R2, sem upload nem d
 2. **Assinatura visível:** obter o nome do titular com `/oauth/certificate-discovery`
    (token do signatário) e passar as linhas em `--text`. Os marcadores do servidor
    (`$CERT_CN_WO_CPF$`, `$SIGN_DATE$`) não existem neste modo.
-3. **`certillion hashsign prepare`** (`--format pades` para PDF, `cades` para outros
-   arquivos): devolve `hash_entry` (hash, algoritmo e `metadata` do documento) e grava o
-   **estado**. Persistir o estado junto com a intenção de assinatura; ele é opaco e
+3. **`certillion hashsign prepare`**, um arquivo por vez (PDF vira PAdES; outros
+   arquivos, CAdES; política em `--policy`, só `ad-rb` ou `ad-rt`; AD-RC e AD-RA exigem
+   o `PADES` com envio do documento). A saída já traz os campos do `/oauth/signature`
+   (`signature_standard`, `hashes[]` e, no PDF, `signature_policy`) e o CLI grava
+   o **estado**. Persistir o estado junto com a intenção de assinatura; ele é opaco e
    indispensável para concluir.
-4. **`POST /oauth/signature`** com o token do signatário: `signature_standard: CADES`,
-   `detached: true` e cada item de `hashes[]` igual ao `hash_entry`, acrescentando só
-   `id` e `alias`. **Enviar `metadata` sem alteração:** ela declara padrão, tipo, páginas
-   e tamanho do documento, que no PDF também ficam gravados dentro da assinatura; a
-   licença de uso (EULA) exige o envio fiel.
+4. **`POST /oauth/signature`** com o token do signatário: a saída do `prepare` mais
+   `pki_name` (no CAdES, também `signature_policy`, se não for a padrão). **Enviar os
+   itens de `hashes[]` sem alteração** (o `hash` é um valor opaco; qualquer mudança faz
+   a assinatura não valer para o documento).
    Verificar o status de cada entrada (R4) e persistir `transaction` e `raw_signature`.
-   Em lote, um `prepare` e um estado por arquivo, correlacionados pelo `id` (R3, R8).
-5. **`certillion hashsign finish`** com o mesmo arquivo, o estado e o `raw_signature`.
-   Se falhar, repetir só o `finish` com a assinatura já recebida; nunca pedir nova
-   assinatura para isso (custo).
+   **Lote** (vários documentos numa chamada): um `prepare` por arquivo com `--id`
+   único, e o integrador **unifica** as saídas (concatena `hashes[]`) e os estados
+   (mesmo `batch`, concatena `documents[]`), conforme a referência (R3, R8).
+5. **`certillion hashsign finish`** com o estado e o `raw_signature` de cada documento
+   (`--id` quando o estado tem vários). Se falhar, repetir só o `finish` com a
+   assinatura já recebida; nunca pedir nova assinatura para isso (custo).
 
 Tratar os códigos de saída do CLI como erros distintos e preservar a mensagem (R13):
 `signature_mismatch` indica assinatura, estado ou arquivo trocados. No modo servidor
-(`certillion serve`), escutar só em loopback (`--localhost-only`) e restringir as
-pastas com `--root`. Uso sujeito à licença (EULA) distribuída com o binário.
+(`certillion serve`), o documento pode ir no pedido (envio e download) ou por caminho
+sob `--root`. Escutar só em loopback; em outra máquina, exigir `--token`. Uso sujeito
+à licença (EULA) distribuída com o binário.
 
 ### R19 — Não informar preços
 
@@ -463,4 +477,4 @@ Antes de gerar qualquer código de integração, confirmar internamente:
 - [ ] Se usa A1 no app em dispositivo móvel: iniciar `/signature` e acionar `css://signer.certillion.com/mobile_signature` no dispositivo em paralelo, sem esperar a resposta (R16)
 - [ ] O `/authorize` envia um `state` aleatório guardado na sessão, validado no retorno antes do `/token` (R17)
 - [ ] Nenhum preço, plano ou estimativa de fatura em reais foi informado; questões comerciais foram encaminhadas à equipe comercial da Certillion (R19)
-- [ ] Se o documento não deve sair do ambiente: CLI `certillion` (`prepare` → `/oauth/signature` CADES detached com o `hash_entry` inalterado em `hashes[]` → `finish`), estado persistido e nenhum cálculo de hash de PDF reimplementado (R18)
+- [ ] Se o documento não deve sair do ambiente: CLI `certillion` (`prepare` → `/oauth/signature` com a saída do `prepare` e os itens de `hashes[]` inalterados → `finish`), estado persistido, lote unificado por `id` e nenhum cálculo de hash de PDF reimplementado (R18)

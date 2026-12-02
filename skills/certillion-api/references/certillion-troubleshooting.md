@@ -81,7 +81,7 @@ logs sem pedir mais nada:
 
 | Campo | Exemplo | Por que importa |
 |-------|---------|-----------------|
-| Ambiente (`CERTILLION_ENV`) | `test` / `production` | Limites e credenciais diferem por ambiente |
+| Ambiente (`CERTILLION_ENV`) | `test` / `production` | Os limites diferem; a chave é a mesma, convertida em produção após o contrato |
 | `CLIENT_ID` (**apenas últimos 4 dígitos**) | `...0120` | Identifica a aplicação sem expor a credencial |
 | Servidor base | `cloud.certillion.com` / `cloud-ws.certillion.com` | Servidor errado → 404 |
 | `psc` utilizado | `VAULTID`, `VIDAAS`, `CERTILLION_SIGNER`… | Comportamento e limites variam por PSC |
@@ -133,7 +133,7 @@ Antes de abrir suporte, identifique o passo e tente o auto-fix. A lista completa
 
 | Passo | Sintoma típico | Causas prováveis | Primeira ação (auto-fix) |
 |-------|----------------|------------------|--------------------------|
-| **(1) `POST /oauth/client_token`** | `209 BAD_AUTHENTICATION` ou `404` | Credencial errada; ambiente trocado; servidor errado; chave de teste expirada (90 dias) | Conferir `CLIENT_ID`/`CLIENT_SECRET` em variável de ambiente, `CERTILLION_ENV` e servidor base |
+| **(1) `POST /oauth/client_token`** | `209 BAD_AUTHENTICATION` ou `404` | Credencial errada; servidor errado; chave de teste expirada (90 dias) | Conferir `CLIENT_ID`/`CLIENT_SECRET` em variável de ambiente e servidor base |
 | **(3) `GET /oauth/authorize`** | `404` (parâmetros/credencial); navegador não volta | Falta `response_type`/`code_challenge`/`code_challenge_method`; **`manager_id` omitido** (valor = CLIENT_ID); `psc` inválido | Conferir parâmetros obrigatórios — em especial enviar `manager_id` (= CLIENT_ID) —, o PKCE e o `psc` |
 | **(4) `POST /oauth/token`** | `400 invalid_grant` / `invalid_client` **após** receber o `code` | `code` expirado/reutilizado; verifier divergente; callback diferente; credenciais manager ausentes/incorretas; PSC divergente | Usar PKCE e callback consistentes, enviar o par manager com as credenciais Certillion. No fluxo intermediado, não é obrigatório duplicar o par client; este identifica credenciais próprias junto ao PSC no modo direto |
 | **(2) `POST /oauth/document`** | Upload rejeitado; `713 WRONG_DOCUMENT_TYPE` | Em **teste**, arquivo > 100 KB (limite rígido); tipo incompatível com o padrão | Conferir tamanho (teste) e o `signature_standard` vs. tipo do arquivo |
@@ -166,7 +166,7 @@ Antes de abrir suporte, identifique o passo e tente o auto-fix. A lista completa
 - **Crédito/limite do PSC** (`212 ACCOUNT_NO_CREDIT`, `218 USERS_EXCEEDED_MAXIMUM_ALLOWED`) → **usuário no PSC** (ex.: BirdID).
 - **PSC/transação** (`223 TRANSACTION_NOT_AUTHORIZED`, `301 TIMEOUT`, `400 USER_CANCELED`) → fluxo do usuário / transitório (backoff em `301`).
 
-### 4.3 Cenários específicos (sessão e certificado local)
+### 4.3 Cenários específicos (sessão, certificado local e assinatura por hash)
 
 | Sintoma | Causa provável | Primeira ação (auto-fix) | Escalar? |
 |---------|----------------|--------------------------|----------|
@@ -174,6 +174,9 @@ Antes de abrir suporte, identifique o passo e tente o auto-fix. A lista completa
 | Sessão expira antes do `lifetime` pedido | O PSC define a duração real, não o `lifetime` | Usar o `expires_in` de `/token` como verdade e reautenticar ao expirar | Se o teto do PSC for insuficiente → **pergunta de capacidade** ao Certillion (ver §7) |
 | `404` com certificado local | Servidor errado | Usar `cloud-ws.certillion.com` com `psc=CERTILLION_SIGNER` (os demais PSCs usam `cloud.certillion.com`) | Não |
 | Certificado local não assina / não encontrado | App **Assinador Certillion** ausente ou sem o certificado na máquina do usuário | Confirmar que o usuário final instalou o Assinador Certillion (Win/macOS/iOS/Android) e que o certificado está disponível nele | Se o app estiver ok e ainda falhar → suporte Certillion |
+| `/oauth/signature` com `PADES_HASH` ou `CADES_HASH` recusado (HTTP 400) | No `PADES_HASH`, política diferente de `AD_RB`/`AD_RT`; item de `hashes[]` alterado ou montado à mão em vez de vir do `certillion hashsign prepare`; `signature_standard` trocado entre PDF e outros arquivos | Enviar os itens da saída do `prepare` sem alteração e a mesma `signature_policy`; para AD-RC/AD-RA, usar `PADES` com envio do documento (R18) | Se a saída intacta for recusada → suporte Certillion com o pacote da §7 (sem o documento) |
+| `certillion hashsign finish` falha com `signature_mismatch` (saída 4) | `raw_signature` de outro documento ou `id`; arquivo alterado depois do `prepare`; estado de outro documento | Conferir o `id`, o estado e o arquivo e repetir só o `finish` com o `raw_signature` já recebido; **não** pedir nova assinatura antes de descartar essas trocas | Não |
+| `finish` falha com `invalid_request`: assinatura maior que o espaço reservado | `--reserve` menor que a assinatura devolvida (ex.: AD-RT com reserva de AD-RB) | Rodar o `prepare` de novo com `--reserve` maior e pedir nova assinatura (só neste caso a nova assinatura é necessária) | Se ocorrer com a reserva padrão → suporte Certillion |
 | A1 no celular falha ao solicitar assinatura pelo navegador depois de o app ficar em segundo plano | A conexão do app Certillion pode ter sido interrompida | Detectar ambiente móvel, iniciar `/signature` e logo após acionar `css://signer.certillion.com/mobile_signature` no dispositivo, em paralelo e sem esperar a resposta; tratar a requisição original (R16) | Se persistir, registrar a resposta original e verificar a abertura/reconexão do app |
 
 A ativação deve ocorrer durante a assinatura, sem aguardar timeout ou erro. Abrir
@@ -187,7 +190,7 @@ no dispositivo do usuário. Ver R16 e a seção de A1 móvel na referência.
 
 As causas mais prováveis mudam conforme o ambiente. Confirme `CERTILLION_ENV` antes de diagnosticar.
 
-### Chave de teste
+### Chave de teste (sandbox)
 
 - **Validade de 90 dias:** falhas de autenticação que surgem "de repente" após semanas funcionando
   costumam ser a chave expirada. Prorrogável mediante solicitação ao suporte.
@@ -195,8 +198,8 @@ As causas mais prováveis mudam conforme o ambiente. Confirme `CERTILLION_ENV` a
   transferência de produção (100 KB de upload + 100 KB de download por documento; esta não
   bloqueia, apenas gera custo proporcional).
 - **200 assinaturas/mês:** ao atingir o teto, novas assinaturas falham — checar o volume do mês.
-- **Certificado de teste é real:** não há sandbox; a assinatura de teste é ICP-Brasil com validade
-  legal. O certificado/CPF precisa estar de fato associado à conta e ao PSC.
+- **Assinatura de teste é real:** o sandbox é a própria produção com a chave de teste; a
+  assinatura é ICP-Brasil com validade legal. O certificado/CPF precisa estar de fato associado à conta e ao PSC.
 
 ### Chave de produção
 
@@ -206,8 +209,10 @@ As causas mais prováveis mudam conforme o ambiente. Confirme `CERTILLION_ENV` a
   **transitório** — fila com throttling e retry com backoff.
 - **Tempo de sessão é do PSC:** usar sempre o `expires_in` de `/token`, não o `lifetime` pedido.
 - **Crédito no PSC** (`212`/`218`): o usuário resolve na conta do PSC, não no Certillion.
-- **Pós-virada teste→produção:** confirmar que `CLIENT_ID`/`CLIENT_SECRET` e a flag de ambiente
-  foram trocados juntos — credencial de um ambiente com a flag do outro gera falha de autenticação.
+- **Virada teste→produção:** a Certillion converte a mesma chave após a assinatura do contrato;
+  `CLIENT_ID`/`CLIENT_SECRET`, servidor e código não mudam (só há chave nova se o cliente pedir;
+  aí troca-se apenas `CLIENT_ID`/`CLIENT_SECRET` na configuração). Se a autenticação falhar logo depois
+  da virada, escalar ao Certillion (§6).
 
 ---
 
@@ -384,6 +389,6 @@ function renderCertillionError(raw, httpStatus, container) {
 ---
 
 *Guia de troubleshooting baseado na documentação oficial Certillion, tutoriais, e-mail de
-integração e na experiência da equipe e-Sec. Lista canônica de códigos e mecânica de endpoints:
+integração e na experiência da equipe E-SEC. Lista canônica de códigos e mecânica de endpoints:
 `certillion-openapi.yaml`; resumo conceitual de erros: `certillion-api-reference.md` (Seção 9);
 regra de tratamento de erro: [`SKILL.md`](../SKILL.md) (Regra 13). Documento público — versão 0.8-beta.*

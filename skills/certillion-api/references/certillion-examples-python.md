@@ -31,7 +31,7 @@ Dependência: `pip install requests`
 ```python
 import os
 
-# CERTILLION_ENV — alterar para 'production' antes de ir para produção
+# CERTILLION_ENV — alterar para 'production' depois que a Certillion converter a chave (só desliga o aviso)
 CERTILLION_ENV = 'test'
 # CERTILLION_ENV = 'production'
 
@@ -44,7 +44,7 @@ def avisar_ambiente_teste():
     if CERTILLION_ENV == 'test':
         print(
             '⚠️  Certillion: chave de TESTE ativa. Restrições: validade 90 dias, '
-            'arquivo até 100 KB, 200 assinaturas/mês. Trocar para produção antes do go-live.'
+            'arquivo até 100 KB, 200 assinaturas/mês. Em produção, a Certillion converte esta mesma chave após o contrato.'
         )
 ```
 

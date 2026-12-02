@@ -7,7 +7,7 @@ info:
     Documento público — distribuível a clientes e parceiros integradores. Não contém
     informação interna ou confidencial. Propósito: habilitar a integração com a API Certillion.
 
-    API REST de assinatura digital ICP-Brasil da e-Sec / Certillion.
+    API REST de assinatura digital ICP-Brasil da E-SEC / Certillion.
     Permite que sistemas integradores solicitem assinaturas em nome de usuários
     que possuam certificado ICP-Brasil, independentemente do provedor (PSC).
 
@@ -126,12 +126,12 @@ components:
       properties:
         client_id:
           type: string
-          description: Identificador da aplicação fornecido pela e-Sec.
+          description: Identificador da aplicação fornecido pela E-SEC.
           example: "meu-client-id"
         client_secret:
           type: string
           description: >
-            Segredo da aplicação fornecido pela e-Sec.
+            Segredo da aplicação fornecido pela E-SEC.
             NUNCA incluir em código-fonte ou repositórios versionados.
             Armazenar exclusivamente como variável de ambiente.
           example: "meu-client-secret"
@@ -194,7 +194,7 @@ components:
       properties:
         client_id:
           type: string
-          description: Identificador da aplicação fornecido pela e-Sec.
+          description: Identificador da aplicação fornecido pela E-SEC.
         client_secret:
           type: string
           description: Segredo da aplicação. Manter em variável de ambiente.
@@ -493,9 +493,15 @@ components:
         PADES: insere a assinatura dentro do PDF. Upload obrigatório. Recomendado
           para prescrições, documentos médicos, contratos. Mais comum no Brasil.
         PADES_ICP_BR: igual ao PAdES com conformidade explícita ICP-Brasil.
+        PADES_HASH: PAdES sem upload, preparado pelo CLI `certillion` (skill, R18).
+          O campo hash leva o valor opaco devolvido pelo CLI, não um digest; o CLI
+          incorpora o raw_signature ao PDF. Políticas AD_RB e AD_RT.
         CADES: assinatura em envelope separado do documento (formato binário CMS/PKCS7).
           Quando detached=true, não requer upload — calcular SHA-256 do arquivo
           localmente e passar no campo hash.
+        CADES_HASH: CAdES sem upload, preparado pelo CLI `certillion` (skill, R18).
+          O campo hash leva o valor opaco devolvido pelo CLI, não um digest; o CMS
+          devolvido é detached, e o CLI monta o .p7s.
         XADES: para documentos XML. Insere assinatura dentro do XML.
         XMLDSIG_ENVELOPED / XMLDSIG_ENVELOPING: variantes de assinatura XML.
         RAW: assinatura binária bruta.
@@ -508,7 +514,9 @@ components:
       enum:
         - PADES
         - PADES_ICP_BR
+        - PADES_HASH
         - CADES
+        - CADES_HASH
         - XADES
         - RAW
         - XMLDSIG_ENVELOPED
@@ -527,6 +535,8 @@ components:
         AD_RV: Referência para Validação.
         AD_RC: Referência Completa.
         AD_RA: Referência para Arquivamento. Mais completa, maior tamanho.
+
+        Com PADES_HASH, só AD_RB e AD_RT.
 
         ADOBE_PDF / ADOBE_PDF_RT: políticas para PDF. Não presumir a presença de
           carimbo de tempo somente pelo nome da política; verificar os atributos
@@ -562,17 +572,19 @@ components:
             Para PAdES/XAdES: document_hash retornado pelo POST /document (upload).
             Para CAdES detached: hash SHA-256 do arquivo em Base64, calculado localmente
             (não requer upload).
-            Para PDF assinado por hash: o hash devolvido por `certillion hashsign prepare`
-            (CLI), com signature_standard CADES e detached=true (skill, R18).
-            Nesse caso, enviar o item `hash_entry` do CLI inteiro, incluindo `metadata`
-            (objeto opcional que declara padrão, tipo, páginas e tamanho do documento).
+            Para PDF assinado por hash (PADES_HASH): o valor opaco devolvido por
+            `certillion hashsign prepare` (CLI, skill R18), sem alteração.
+            Para CAdES com o CLI (CADES_HASH): o valor opaco devolvido pelo prepare,
+            sem alteração.
           example: "LaMjHB1oJjHlMtAcC9d4Fg=="
         hash_algorithm:
           type: string
           description: >
-            OID do algoritmo: SHA-256 = 2.16.840.1.101.3.4.2.1;
-            SHA-512 = 2.16.840.1.101.3.4.2.3 (Swagger CSS).
-            Enviar o OID, não o nome textual do algoritmo (ex.: SHA-256).
+            Algoritmo do hash, como OID (SHA-256 = 2.16.840.1.101.3.4.2.1;
+            SHA-512 = 2.16.840.1.101.3.4.2.3, Swagger CSS). Nos itens de PADES_HASH e
+            CADES_HASH devolvidos pelo CLI certillion, o apelido SHA_256; enviar o
+            item do CLI sem alteração. Os demais padrões (CADES inclusive) exigem o
+            OID.
           example: "2.16.840.1.101.3.4.2.1"
         signature_standard_options:
           $ref: "#/components/schemas/SignatureStandardOptions"
@@ -1029,7 +1041,7 @@ components:
       properties:
         client_id:
           type: string
-          description: Identificador da aplicação fornecido pela e-Sec.
+          description: Identificador da aplicação fornecido pela E-SEC.
         client_secret:
           type: string
           description: Segredo da aplicação. Manter em variável de ambiente.
@@ -1701,6 +1713,26 @@ paths:
                             text_font: "HELVETICA"
                             text_font_size: 9
                             position_on_page: "BOTTOM_RIGHT"
+              pades_hash:
+                summary: PDF assinado por hash com o CLI certillion (sem upload)
+                value:
+                  signature_standard: "PADES_HASH"
+                  signature_policy: "AD_RB"
+                  pki_name: "ICP_BR"
+                  hashes:
+                    - id: "1"
+                      hash: "AnYmovm0WGZ9..."
+                      hash_algorithm: "SHA_256"
+              cades_hash:
+                summary: Arquivo assinado por hash com o CLI certillion (CAdES, sem upload)
+                value:
+                  signature_standard: "CADES_HASH"
+                  signature_policy: "AD_RB"
+                  pki_name: "ICP_BR"
+                  hashes:
+                    - id: "1"
+                      hash: "AWoJ5me7Z66F..."
+                      hash_algorithm: "SHA_256"
               cades_detached:
                 summary: CAdES detached (sem upload de arquivo)
                 value:
