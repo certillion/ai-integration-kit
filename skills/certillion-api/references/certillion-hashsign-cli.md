@@ -1,6 +1,6 @@
 # CLI `certillion` — assinatura por hash
 
-> Versão do kit: 0.8-beta | CLI: 0.3.0 | Regra: R18 do [`SKILL.md`](../SKILL.md)
+> Versão do kit: 0.9-beta | CLI: 0.4.0 | Regra: R18 do [`SKILL.md`](../SKILL.md)
 
 O CLI `certillion` assina documentos sem enviá-los ao Certillion. Ele prepara o
 documento localmente, o sistema integrado envia só o valor devolvido ao
@@ -13,13 +13,13 @@ O CLI **não chama a API Certillion e não recebe tokens**. Login OAuth, sessão
 ## Instalação
 
 1. Baixar o pacote da plataforma na página de releases do kit
-   (`https://github.com/certillion/ai-integration-kit/releases`, tag `certillion-cli-v0.3.0`):
+   (`https://github.com/certillion/ai-integration-kit/releases`, tag `certillion-cli-v0.4.0`):
 
    | Plataforma | Pacote |
    |---|---|
-   | Linux x64 / ARM64 (estático, qualquer distribuição) | `certillion-cli-0.3.0-x86_64-unknown-linux-musl.tar.gz` / `...-aarch64-unknown-linux-musl.tar.gz` |
-   | macOS Intel / Apple Silicon | `certillion-cli-0.3.0-x86_64-apple-darwin.tar.gz` / `...-aarch64-apple-darwin.tar.gz` |
-   | Windows x64 | `certillion-cli-0.3.0-x86_64-pc-windows-msvc.zip` |
+   | Linux x64 / ARM64 (estático, qualquer distribuição) | `certillion-cli-0.4.0-x86_64-unknown-linux-musl.tar.gz` / `...-aarch64-unknown-linux-musl.tar.gz` |
+   | macOS Intel / Apple Silicon | `certillion-cli-0.4.0-x86_64-apple-darwin.tar.gz` / `...-aarch64-apple-darwin.tar.gz` |
+   | Windows x64 | `certillion-cli-0.4.0-x86_64-pc-windows-msvc.zip` |
 
    Cada pacote é um executável único, sem dependências: não exige runtime (Java, .NET,
    Python, Node), OpenSSL nem Visual C++ Redistributable. No Linux, o binário é

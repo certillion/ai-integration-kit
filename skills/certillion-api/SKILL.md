@@ -8,7 +8,7 @@ description: >
   e signature. Para processos com signatários e process_id
   do módulo Flow, usar a skill certillion-flow-api.
 metadata:
-  version: "0.8-beta"
+  version: "0.9-beta"
   language: pt-BR
   classification: público
 
