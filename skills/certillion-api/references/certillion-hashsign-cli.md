@@ -177,12 +177,15 @@ O CLI prepara **um arquivo por vez**, mas a saída e o estado já usam listas
 
 ## Erros
 
-Erros saem em JSON no stderr, por exemplo
-`{"error": "signature_mismatch", "message": "..."}`, com código de saída próprio:
+Erros na execução saem em JSON no stderr, por exemplo
+`{"error": "signature_mismatch", "message": "..."}`, com código de saída próprio.
+Erros na linha de comando (opção ou comando desconhecido, valor inválido, argumento
+faltando) saem em texto no stderr, com saída 2: o que está errado, a correção sugerida
+("tip: a similar argument exists: '--state'"), a linha de uso e onde ver a ajuda.
 
 | Saída | `error` | Significado |
 |---|---|---|
-| 2 | `invalid_request` | Parâmetros inválidos |
+| 2 | `invalid_request` (texto, nos erros da linha de comando) | Parâmetros inválidos |
 | 3 | `unsupported_document` | PDF criptografado, documento certificado sem permissão de alteração (DocMDP P=1), JPEG CMYK, PDF malformado, arquivo vazio (CAdES) |
 | 4 | `signature_mismatch` | Assinatura, estado e arquivo não correspondem |
 | 5 | `io_error` | Erro de leitura ou gravação |
